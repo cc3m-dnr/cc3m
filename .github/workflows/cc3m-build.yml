@@ -22,4 +22,53 @@ jobs:
           persist-credentials: false
 
       - name: Extract cc3m source
-        env
+        env:
+          SOURCE_ZIP: ${{ inputs.source_zip }}
+        run: |
+          python3 - <<'PY'
+          import os, zipfile
+          from pathlib import Path, PurePosixPath
+          name = os.environ['SOURCE_ZIP'].strip()
+          files = [p for p in Path.cwd().iterdir()
+                   if p.name.casefold() == name.casefold() and p.suffix.lower() == '.zip'
+                   and p.is_file() and not p.is_symlink()]
+          if len(files) != 1:
+              raise SystemExit('Cần đúng một tệp ZIP ở gốc repo: ' + name)
+          dest = Path(os.environ['RUNNER_TEMP']) / 'cc3m-source'
+          dest.mkdir()
+          with zipfile.ZipFile(files[0]) as z:
+              for item in z.infolist():
+                  p = PurePosixPath(item.filename)
+                  if p.is_absolute() or '..' in p.parts or item.file_size > 200_000_000:
+                      raise SystemExit('Mục ZIP không hợp lệ: ' + item.filename)
+              z.extractall(dest)
+          app = dest / 'cc3m-ios'
+          for path in ['cc3m.xcodeproj/project.pbxproj', 'scripts/build-ipa.sh', 'scripts/select-xcode.sh']:
+              if not (app / path).is_file():
+                  raise SystemExit('ZIP thiếu cc3m-ios/' + path)
+          PY
+
+      - name: Build unsigned IPA
+        working-directory: ${{ runner.temp }}/cc3m-source/cc3m-ios
+        env:
+          RUN_IMPORT_TESTS: "0"
+        run: |
+          set -euo pipefail
+          bash scripts/build-ipa.sh 2>&1 | tee "$RUNNER_TEMP/cc3m-build.log"
+          test -s build/cc3m-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: cc3m-unsigned-IPA
+          path: ${{ runner.temp }}/cc3m-source/cc3m-ios/build/cc3m-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cc3m-build-logs
+          path: ${{ runner.temp }}/cc3m-build.log
+          if-no-files-found: ignore
