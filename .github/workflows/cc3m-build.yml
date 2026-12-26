@@ -1,35 +1,25 @@
-name: cc3m - Build IPA from ZIP
+name: Build cc3m IPA (unsigned)
 
 on:
   workflow_dispatch:
+    inputs:
+      source_zip:
+        description: 'Tên ZIP ở thư mục gốc repo'
+        required: true
+        default: 'cc3m-IOS-source.zip'
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Extract cc3m source
-        run: |
-          set -euo pipefail
-          test -f cc3m-IOS-source.zip
-          unzip -qo cc3m-IOS-source.zip -d "$RUNNER_TEMP/cc3m-source"
-          test -f "$RUNNER_TEMP/cc3m-source/cc3m-ios/cc3m.xcodeproj/project.pbxproj"
-
-      - name: Run Swift tests and build unsigned iPhone app
-        working-directory: ${{ runner.temp }}/cc3m-source/cc3m-ios
-        env:
-          RUN_IMPORT_TESTS: "1"
-        run: bash scripts/build-ipa.sh
-
-      - name: Save IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: cc3m-unsigned-IPA
-          path: ${{ runner.temp }}/cc3m-source/cc3m-ios/build/cc3m-unsigned.ipa
-          if-no-files-found: error
-          retention-days: 7
+        env
